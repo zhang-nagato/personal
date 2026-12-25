@@ -1,0 +1,9 @@
+# Local API credentials (never commit to GitHub)
+js/local-secrets.js
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

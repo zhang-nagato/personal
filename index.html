@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>personal · 个人兴趣与生活数据可视化</title>
+  <style>
+    :root {
+      --bg: #0c0d11;
+      --card: #151720;
+      --ink: #f3f4f6;
+      --muted: #9ca3af;
+      --border: rgba(255, 255, 255, 0.09);
+      --accent: #e5a93c;
+      --accent-hover: #cf9328;
+      --accent-soft: rgba(229, 169, 60, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 56px 24px 72px; }
+    header { border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 32px; }
+    .eyebrow {
+      display: inline-block; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; font-weight: 600; margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 34px); }
+    .sub { margin: 0; color: var(--muted); font-size: 15px; }
+    main { display: grid; gap: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+    }
+    .card h2 { margin: 0 0 8px; font-size: 22px; }
+    .card p { margin: 0 0 20px; color: var(--muted); font-size: 14.5px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-weight: 600; font-size: 14px;
+      padding: 11px 18px; border-radius: 9px; transition: background 0.15s ease;
+    }
+    .btn-primary { background: var(--accent); color: #111318; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: var(--accent-soft); color: var(--accent); }
+    .btn-secondary:hover { background: rgba(229, 169, 60, 0.22); }
+    footer {
+      margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="eyebrow">Personal Archive</span>
+      <h1>personal · 个人兴趣与生活数据可视化</h1>
+      <p class="sub">个人影视档案、深度数据分析看板与 GitHub 双向实时同步工具集。</p>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>Film and TV Dashboard · CineVault 个人观影档案馆</h2>
+        <p>
+          深色影院级 Bento Grid 观影看板，集成海报画廊、世界观影热力图、年代/导演/摄影师榜单、个人 vs TMDB 评分气泡图、想看抽片机与日本导演谱系专区，支持在 GitHub Pages 网页端直接修改并自动同步回 GitHub 仓库。
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="./Film%20and%20TV%20Dashboard/">打开 Film and TV Dashboard →</a>
+          <a class="btn btn-secondary" href="https://github.com/zhang-nagato/personal/tree/main/Film%20and%20TV%20Dashboard">查看源码与数据文件</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Repository: <a href="https://github.com/zhang-nagato/personal">zhang-nagato/personal</a></span>
+      <span>Hosted via GitHub Pages</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineVault · 个人观影档案馆与电影数据分析看板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=2" />
+
+  <!-- Core Visualization, Icon & Excel Libraries (with multi-CDN stability) -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+</head>
+<body>
+  <!-- ======================== Top Header ======================== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <div class="brand-mark"><i data-lucide="clapperboard"></i></div>
+        <div>
+          <h1 class="brand-title">CINEVAULT</h1>
+          <div class="brand-sub">Personal Cinema Archive & Analytics</div>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="主视图切换">
+        <button class="nav-tab active" data-tab="gallery"><i data-lucide="layout-grid"></i> 海报画廊</button>
+        <button class="nav-tab" data-tab="analytics"><i data-lucide="globe-2"></i> 深度统计</button>
+        <button class="nav-tab" data-tab="watchlist"><i data-lucide="dices"></i> 想看 / 今晚看什么</button>
+        <button class="nav-tab" data-tab="jphub"><i data-lucide="git-branch"></i> 日影专区</button>
+      </nav>
+
+      <div class="header-actions">
+        <button class="btn sync-pill" id="btn-sync-pill" title="同步更改到 GitHub 仓库">
+          <span class="sync-dot"></span> GitHub 未配置
+        </button>
+
+        <input type="file" id="import-file-input" accept=".csv,.json" hidden />
+        <button class="btn btn-secondary" id="btn-import-data" title="导入 CSV 或 JSON（支持豆瓣导出格式与智能合并）">
+          <i data-lucide="upload"></i> 导入 CSV/JSON
+        </button>
+
+        <div class="dropdown-wrap">
+          <button class="btn btn-secondary" id="btn-export-menu">
+            <i data-lucide="download"></i> 导出
+          </button>
+          <div class="dropdown-menu" id="export-dropdown">
+            <button class="dropdown-item" id="btn-export-json"><i data-lucide="file-json"></i> 导出完整 JSON</button>
+            <button class="dropdown-item" id="btn-export-csv"><i data-lucide="file-spreadsheet"></i> 导出标准 CSV</button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="btn-add-film">
+          <i data-lucide="plus"></i> 添加影片
+        </button>
+
+        <button class="btn-icon" id="btn-open-settings" title="TMDB 与 GitHub 同步设置">
+          <i data-lucide="settings"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================== Main Dashboard ======================== -->
+  <main class="app-main">
+    <!-- Module A: KPI Row -->
+    <section aria-label="核心观影指标">
+      <div class="kpi-section-head" style="margin-bottom:12px">
+        <div class="eyebrow" style="margin:0">OVERVIEW METRICS · 观影总览</div>
+        <div class="segmented-control">
+          <button class="seg-btn active" data-kpi-scope="all">全部累计</button>
+          <button class="seg-btn" data-kpi-scope="year">今年</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <article class="bento-card kpi-card accent-purple">
+          <div class="kpi-top">
+            <span>累计观影部数</span>
+            <div class="kpi-icon"><i data-lucide="film"></i></div>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-value tabular-nums" id="kpi-watched-val">0</span>
+            <span class="kpi-unit">部已看</span>
+          </div>
+          <div class="kpi-sub" id="kpi-watched-sub"></div>
+        </article>
+
+        <article class="bento-card kpi-card accent-red">
+          <div class="kpi-top">
+            <span>年度观影进度</span>
+            <div class="kpi-icon"><i data-lucide="target"></i></div>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-value tabular-nums" id="kpi-year-val">0</span>
+            <button class="goal-edit-btn tabular-nums" id="kpi-year-goal-btn" title="点击修改年度观影目标">/ 120 部</button>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="kpi-year-bar" style="width:0%"></div></div>
+          <div class="kpi-sub" id="kpi-year-sub"></div>
+        </article>
+
+        <article class="bento-card kpi-card accent-silver">
+          <div class="kpi-top">
+            <span>总观影时长</span>
+            <div class="kpi-icon"><i data-lucide="clock"></i></div>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-value tabular-nums" id="kpi-hours-val">0</span>
+            <span class="kpi-unit">小时 (h)</span>
+          </div>
+          <div class="kpi-sub" id="kpi-hours-sub"></div>
+        </article>
+
+        <article class="bento-card kpi-card accent-mix">
+          <div class="kpi-top">
+            <span>个人均分 vs 大众均分</span>
+            <div class="kpi-icon"><i data-lucide="scale"></i></div>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-value tabular-nums" id="kpi-rating-val">—</span>
+            <span class="kpi-unit">/ 10</span>
+          </div>
+          <div class="kpi-sub" id="kpi-rating-sub"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================== Module B: Poster Gallery ======================== -->
+    <section id="view-gallery" class="view-panel active">
+      <div class="bento-card gallery-filter-card">
+        <div class="filter-primary-row">
+          <div class="search-input-wrap">
+            <i data-lucide="search"></i>
+            <input type="text" id="gallery-search" class="cinema-input" placeholder="搜索片名、导演、摄影师、影评、标签..." />
+          </div>
+
+          <select id="filter-status" class="cinema-select" aria-label="状态筛选">
+            <option value="all">全部状态</option>
+            <option value="watched" selected>已看</option>
+            <option value="watching">在看</option>
+            <option value="watchlist">想看</option>
+            <option value="rewatch">重刷</option>
+          </select>
+
+          <select id="filter-decade" class="cinema-select" aria-label="年代筛选">
+            <option value="all">全部年代</option>
+            <option value="pre50s">50s 以前</option>
+            <option value="50s">50s</option>
+            <option value="60s">60s</option>
+            <option value="70s">70s</option>
+            <option value="80s">80s</option>
+            <option value="90s">90s</option>
+            <option value="00s">00s</option>
+            <option value="10s">10s</option>
+            <option value="20s">20s</option>
+          </select>
+
+          <select id="filter-director" class="cinema-select" aria-label="导演筛选">
+            <option value="all">全部导演</option>
+          </select>
+
+          <select id="filter-country" class="cinema-select" aria-label="国家筛选">
+            <option value="all">全部国家/地区</option>
+          </select>
+
+          <select id="filter-movement" class="cinema-select" aria-label="电影运动筛选">
+            <option value="all">全部流派/电影运动</option>
+          </select>
+
+          <select id="filter-sort" class="cinema-select" aria-label="排序方式">
+            <option value="watch_date_desc">观影日期倒序</option>
+            <option value="rating_desc">个人评分降序</option>
+            <option value="year_desc">上映年份最新</option>
+            <option value="year_asc">上映年份最早</option>
+            <option value="runtime_desc">片长由长到短</option>
+          </select>
+        </div>
+
+        <div class="filter-secondary-row">
+          <div class="active-chips" id="active-filter-chips"></div>
+          <div class="gallery-meta-actions">
+            <span class="result-count-text" id="gallery-result-count"></span>
+            <button class="btn btn-sm btn-secondary" id="btn-hydrate-batch-gal" title="使用 TMDB 批量补全最近已看影片的高清海报、摄影师与大众评分">
+              <i data-lucide="sparkles"></i> TMDB 批量补全海报/评分
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="poster-grid" id="poster-grid"></div>
+      <div class="pagination-bar" id="gallery-pagination"></div>
+    </section>
+
+    <!-- ======================== Module C: Deep Analytics ======================== -->
+    <section id="view-analytics" class="view-panel">
+      <div class="analytics-bento">
+        <!-- 1. World Map Heatmap -->
+        <article class="bento-card span-12">
+          <div class="card-header wrap-header">
+            <div>
+              <div class="eyebrow">SPATIOTEMPORAL CINEMA ATLAS</div>
+              <h2 class="card-title"><i data-lucide="globe-2"></i> 观影时空分布 · 世界地图热力图</h2>
+            </div>
+            <span class="pill-badge" id="world-map-status">加载世界地图中...</span>
+          </div>
+          <div id="chart-world-map" class="chart-world-box"></div>
+          <div id="world-top-countries" class="world-top-countries"></div>
+        </article>
+
+        <!-- 2. Release Year Distribution -->
+        <article class="bento-card span-7">
+          <div class="card-header wrap-header">
+            <div>
+              <div class="eyebrow">GOLDEN ERA DISTRIBUTION</div>
+              <h2 class="card-title"><i data-lucide="bar-chart-3"></i> 上映年份与黄金年代分布</h2>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="pill-badge" id="golden-era-badge"></span>
+              <div class="segmented-control sm">
+                <button class="seg-btn active" data-year-mode="decade">按年代</button>
+                <button class="seg-btn" data-year-mode="year">按年份</button>
+              </div>
+            </div>
+          </div>
+          <div id="chart-year-dist" class="chart-std-box"></div>
+        </article>
+
+        <!-- 3. Director / Cinematographer Leaderboard -->
+        <article class="bento-card span-5">
+          <div class="card-header wrap-header">
+            <div>
+              <div class="eyebrow">AUTEUR &amp; CINEMATOGRAPHY</div>
+              <h2 class="card-title"><i data-lucide="award"></i> 创作者榜单</h2>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <div class="segmented-control sm">
+                <button class="seg-btn active" data-creator-role="director">导演榜</button>
+                <button class="seg-btn" data-creator-role="cinematographer">摄影师榜</button>
+              </div>
+              <div class="segmented-control sm">
+                <button class="seg-btn active" data-creator-sort="count">部数</button>
+                <button class="seg-btn" data-creator-sort="rating">均分</button>
+              </div>
+            </div>
+          </div>
+          <div id="creator-leaderboard-hint" class="chart-sub-bar"></div>
+          <div id="creator-leaderboard-list" class="leaderboard-list"></div>
+        </article>
+
+        <!-- 4. Personal vs Public Rating Scatter Chart -->
+        <article class="bento-card span-12">
+          <div class="card-header wrap-header">
+            <div>
+              <div class="eyebrow">TASTE POLARIZATION · CRITICAL LENS</div>
+              <h2 class="card-title"><i data-lucide="scatter-chart"></i> 个人评分 vs 大众评分气泡图</h2>
+            </div>
+            <div id="scatter-meta-bar" class="chart-sub-bar" style="margin:0"></div>
+          </div>
+          <div id="chart-rating-scatter" class="chart-scatter-box"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================== Module D: Watchlist & Random Picker ======================== -->
+    <section id="view-watchlist" class="view-panel">
+      <div id="watchlist-view-root" style="display:flex;flex-direction:column;gap:18px"></div>
+    </section>
+
+    <!-- ======================== Module E: Japanese Cinema Hub ======================== -->
+    <section id="view-jphub" class="view-panel">
+      <div id="jphub-view-root" style="display:flex;flex-direction:column;gap:16px"></div>
+    </section>
+  </main>
+
+  <!-- ======================== Slide-Over Drawers ======================== -->
+  <div class="drawer-backdrop" id="movie-drawer-backdrop"></div>
+  <aside class="side-drawer" id="movie-detail-drawer" aria-label="电影详情抽屉"></aside>
+
+  <div class="drawer-backdrop" id="jp-director-backdrop"></div>
+  <aside class="side-drawer" id="jp-director-drawer" aria-label="日本导演谱系抽屉"></aside>
+
+  <!-- ======================== Add / Edit Film Modal ======================== -->
+  <div class="modal-overlay" id="film-modal-overlay">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 id="film-modal-title"><i data-lucide="plus-circle"></i> 添加影片</h2>
+        <button class="btn-icon" id="close-film-modal"><i data-lucide="x"></i></button>
+      </div>
+
+      <form id="film-form" style="display:flex;flex-direction:column;min-height:0;flex:1">
+        <div class="modal-body">
+          <!-- TMDB Live Autofill Strip -->
+          <div class="tmdb-autofill-box">
+            <div style="font-size:12px;font-weight:600;color:#E9D5FF;display:flex;align-items:center;gap:6px">
+              <i data-lucide="sparkles" style="width:14px;height:14px"></i> TMDB 实时搜索与元数据一键补全
+            </div>
+            <div class="tmdb-search-row">
+              <input type="text" id="modal-tmdb-query" class="cinema-input" placeholder="输入中文/外文片名或 TMDB ID（例如：镜子、8½、1396）" />
+              <button type="button" class="btn btn-primary" id="btn-modal-tmdb-search"><i data-lucide="search"></i> 从 TMDB 搜索</button>
+            </div>
+            <div class="tmdb-results-strip" id="modal-tmdb-results"></div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="fm-title-zh">中文片名 *</label>
+              <input type="text" id="fm-title-zh" class="cinema-input" required placeholder="例如：花样年华" />
+            </div>
+            <div class="form-group">
+              <label for="fm-title-en">原名 / 英文片名</label>
+              <input type="text" id="fm-title-en" class="cinema-input" placeholder="In the Mood for Love" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-status">观影状态</label>
+              <select id="fm-status" class="cinema-select">
+                <option value="watched">已看 (Watched)</option>
+                <option value="watching">在看 (Watching)</option>
+                <option value="watchlist">想看 (Watchlist)</option>
+                <option value="rewatch">重刷 (Rewatch)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="fm-watch-date">观影日期</label>
+              <input type="date" id="fm-watch-date" class="cinema-input tabular-nums" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-my-rating">个人评分 (0–10，支持 0.5 步进)</label>
+              <div class="rating-slider-wrap">
+                <input type="range" id="fm-my-rating-range" min="0" max="10" step="0.5" value="8" />
+                <input type="number" id="fm-my-rating" class="cinema-input tabular-nums" min="0" max="10" step="0.5" placeholder="—" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="fm-rewatch">重刷次数 / TMDB 评分</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <input type="number" id="fm-rewatch" class="cinema-input tabular-nums" min="0" placeholder="重刷次数" title="重刷次数" />
+                <input type="number" id="fm-tmdb-rating" class="cinema-input tabular-nums" min="0" max="10" step="0.1" placeholder="TMDB分" title="TMDB大众评分" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fm-director">导演 (Director)</label>
+              <input type="text" id="fm-director" class="cinema-input" placeholder="多个以逗号分隔" />
+            </div>
+            <div class="form-group">
+              <label for="fm-cinematographer">摄影指导 (Cinematographer)</label>
+              <input type="text" id="fm-cinematographer" class="cinema-input" placeholder="例如：Christopher Doyle" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-year">上映年份 / 片长 (分钟)</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <input type="number" id="fm-year" class="cinema-input tabular-nums" placeholder="年份" />
+                <input type="number" id="fm-runtime" class="cinema-input tabular-nums" placeholder="片长(分)" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="fm-countries">国家/地区 (ISO2 代码或中文名)</label>
+              <input type="text" id="fm-countries" class="cinema-input" placeholder="例如：JP, FR 或 日本, 法国" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-movement">自定义流派 / 电影运动</label>
+              <input type="text" id="fm-movement" class="cinema-input" list="movement-datalist" placeholder="例如：法国新浪潮、意大利新现实主义、诗电影" />
+              <datalist id="movement-datalist"></datalist>
+            </div>
+            <div class="form-group">
+              <label for="fm-genres">类型 (Genres)</label>
+              <input type="text" id="fm-genres" class="cinema-input" placeholder="剧情, 爱情, 悬疑" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-tags">自定义标签 (逗号分隔)</label>
+              <input type="text" id="fm-tags" class="cinema-input" placeholder="长镜头, 黑白, 4K修复" />
+            </div>
+            <div class="form-group">
+              <label for="fm-location">观影地点 / 影院 / 媒介</label>
+              <input type="text" id="fm-location" class="cinema-input" placeholder="资料馆 35mm / 家庭投影 / IMAX" />
+            </div>
+
+            <div class="form-group">
+              <label for="fm-tmdb-id">TMDB ID / IMDb ID</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <input type="text" id="fm-tmdb-id" class="cinema-input tabular-nums" placeholder="TMDB ID" />
+                <input type="text" id="fm-imdb-id" class="cinema-input tabular-nums" placeholder="tt0118694" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="fm-poster-url">海报图片 URL</label>
+              <input type="url" id="fm-poster-url" class="cinema-input" placeholder="https://image.tmdb.org/t/p/w500/..." />
+            </div>
+
+            <div class="form-group full">
+              <label for="fm-backdrop-url">宽幅剧照背景 URL</label>
+              <input type="url" id="fm-backdrop-url" class="cinema-input" placeholder="https://image.tmdb.org/t/p/w1280/..." />
+            </div>
+
+            <div class="form-group full">
+              <label for="fm-review">影评 / 个人笔记</label>
+              <textarea id="fm-review" class="cinema-textarea" placeholder="记录影像调度、摄影光影或触动你的瞬间..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="cancel-film-modal">取消</button>
+          <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> 保存影片记录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================== Settings Modal ======================== -->
+  <div class="modal-overlay" id="settings-modal-overlay">
+    <div class="modal-dialog sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2><i data-lucide="settings"></i> 系统设置 · TMDB 与 GitHub 双向同步</h2>
+        <button class="btn-icon" id="close-settings-modal"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-tabs">
+          <button class="seg-btn active" data-settings-tab="tmdb">TMDB API 配置</button>
+          <button class="seg-btn" data-settings-tab="github">GitHub 仓库同步</button>
+          <button class="seg-btn" data-settings-tab="data">批量补全与数据集</button>
+        </div>
+
+        <!-- Pane 1: TMDB -->
+        <div class="settings-pane active" id="settings-pane-tmdb">
+          <div class="form-group">
+            <label for="set-tmdb-token">TMDB API Read Access Token (Bearer v4)</label>
+            <input type="password" id="set-tmdb-token" class="cinema-input tabular-nums" placeholder="<YOUR_TMDB_READ_ACCESS_TOKEN>" />
+            <small>优先使用 Bearer Read Access Token 请求 <code>https://api.themoviedb.org/3</code>，仅存于本机 <code>localStorage</code>。</small>
+          </div>
+          <div class="form-group">
+            <label for="set-tmdb-key">TMDB API Key (v3 备用)</label>
+            <input type="password" id="set-tmdb-key" class="cinema-input tabular-nums" placeholder="<YOUR_TMDB_API_KEY>" />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <div style="font-size:13px;font-weight:500;color:#fff">自动补全当前可见页海报与摄影师</div>
+              <div style="font-size:11.5px;color:var(--text-muted)">翻页浏览画廊或打开详情抽屉时，静默向 TMDB 拉取缺失海报、剧照与评分并缓存。</div>
+            </div>
+            <input type="checkbox" id="set-auto-hydrate" checked />
+          </div>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-secondary" id="btn-test-tmdb"><i data-lucide="wifi"></i> 测试 TMDB 连接</button>
+          </div>
+          <div class="status-banner" id="tmdb-test-status">已预置读取本地配置（若存在 <code>js/local-secrets.js</code>），也可在此随时覆盖保存。</div>
+        </div>
+
+        <!-- Pane 2: GitHub Two-Way Sync -->
+        <div class="settings-pane" id="settings-pane-github">
+          <div class="status-banner" id="gh-sync-status-box"></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="set-gh-owner">GitHub 用户名 / 组织 (Owner)</label>
+              <input type="text" id="set-gh-owner" class="cinema-input" placeholder="例如：zhang-nagato" />
+            </div>
+            <div class="form-group">
+              <label for="set-gh-repo">仓库名 (Repository)</label>
+              <input type="text" id="set-gh-repo" class="cinema-input" placeholder="例如：personal" />
+            </div>
+            <div class="form-group full">
+              <label for="set-gh-token">GitHub Personal Access Token (Fine-grained PAT)</label>
+              <input type="password" id="set-gh-token" class="cinema-input tabular-nums" placeholder="github_pat_... 或 ghp_..." />
+              <small>仅需该仓库 <code>Contents: Read and write</code> 权限，绝不会提交至仓库文件。</small>
+            </div>
+            <div class="form-group">
+              <label for="set-gh-branch">分支 (Branch)</label>
+              <input type="text" id="set-gh-branch" class="cinema-input" value="main" />
+            </div>
+            <div class="form-group">
+              <label for="set-gh-films-path">影片库同步路径</label>
+              <input type="text" id="set-gh-films-path" class="cinema-input tabular-nums" value="Film and TV Dashboard/data/films.json" />
+            </div>
+            <div class="form-group full">
+              <label for="set-gh-lineage-path">日影谱系同步路径</label>
+              <input type="text" id="set-gh-lineage-path" class="cinema-input tabular-nums" value="Film and TV Dashboard/data/japanese_lineage.json" />
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div style="font-size:13px;font-weight:500;color:#fff">网页端修改后自动同步到 GitHub</div>
+              <div style="font-size:11.5px;color:var(--text-muted)">每次新增、编辑、评分或删除后防抖 1.5 秒自动提交 Commit 到 GitHub。</div>
+            </div>
+            <input type="checkbox" id="set-gh-autosync" />
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-secondary" id="btn-test-gh"><i data-lucide="plug"></i> 测试连接</button>
+            <button type="button" class="btn btn-primary" id="btn-gh-push"><i data-lucide="cloud-upload"></i> 立即推送到 GitHub</button>
+            <button type="button" class="btn btn-secondary" id="btn-gh-pull"><i data-lucide="cloud-download"></i> 从 GitHub 拉取合并</button>
+          </div>
+        </div>
+
+        <!-- Pane 3: Batch Enrich & Datasets -->
+        <div class="settings-pane" id="settings-pane-data">
+          <div class="toggle-row" style="flex-direction:column;align-items:stretch;gap:10px">
+            <div>
+              <div style="font-size:13.5px;font-weight:600;color:#fff">TMDB 批量补全已看影片元数据</div>
+              <div style="font-size:12px;color:var(--text-muted)">自动为缺少海报、摄影指导或 TMDB 大众评分的已看影片拉取完整数据，立刻点亮摄影师榜单与评分气泡图。</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" id="btn-batch-enrich-30"><i data-lucide="sparkles"></i> 补全最近 30 部已看</button>
+              <button type="button" class="btn btn-secondary" id="btn-batch-enrich-100"><i data-lucide="zap"></i> 补全最近 100 部已看</button>
+            </div>
+          </div>
+
+          <div class="toggle-row" style="flex-direction:column;align-items:stretch;gap:10px">
+            <div>
+              <div style="font-size:13.5px;font-weight:600;color:#fff">片单数据集切换</div>
+              <div style="font-size:12px;color:var(--text-muted)">已预解析您本地的 <code>film_archive.csv</code>（2,797 部）与《日本导演谱系完整梳理.xlsx》（86 位导演）；亦可一键切换体验 12 部影史经典示例片单。</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-secondary" id="btn-load-user-archive"><i data-lucide="database"></i> 恢复我的 2,797 部片单</button>
+              <button type="button" class="btn btn-secondary" id="btn-load-classic-preset"><i data-lucide="star"></i> 加载 12 部经典示例片单</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btn-save-settings"><i data-lucide="save"></i> 保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Batch Enrich Progress -->
+  <div class="enrich-floating-bar" id="enrich-floating-bar">
+    <div class="enrich-top">
+      <span id="enrich-progress-text">正在补全 TMDB 元数据...</span>
+      <button class="mini-btn" id="btn-stop-enrich">停止</button>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="enrich-progress-fill" style="width:0%"></div></div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- Preload Data & Local Secrets (classic scripts -> works over HTTP, GitHub Pages, AND file://) -->
+  <script src="data/seed-bundle.js?v=2"></script>
+  <script src="js/local-secrets.js?v=2" onerror="window.__LOCAL_SECRETS__=window.__LOCAL_SECRETS__||{}"></script>
+
+  <!-- Application Modules -->
+  <script src="js/schema.js?v=2"></script>
+  <script src="js/storage.js?v=2"></script>
+  <script src="js/tmdb.js?v=2"></script>
+  <script src="js/github-sync.js?v=2"></script>
+  <script src="js/analytics.js?v=2"></script>
+  <script src="js/watchlist.js?v=2"></script>
+  <script src="js/japanese-hub.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
+</body>
+</html>
