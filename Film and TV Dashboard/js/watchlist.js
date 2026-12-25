@@ -380,7 +380,7 @@
         btn.disabled = true;
         btn.textContent = "拉取中...";
         try {
-          const detail = await global.CineTMDB.getMovieDetails(item.tmdb_id, callbacks.getSettings());
+          const detail = await global.CineTMDB.getDetails(item.tmdb_id, item.media_type, item.season_number, callbacks.getSettings());
           if (callbacks && callbacks.onQuickAddWatchlist) {
             callbacks.onQuickAddWatchlist(detail);
           }

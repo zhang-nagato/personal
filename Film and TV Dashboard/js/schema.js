@@ -269,11 +269,13 @@
     const tmdbRating = normalizeNumber(raw.tmdb_rating);
 
     return {
-      id: raw.id || (raw.tmdb_id ? "tmdb_" + raw.tmdb_id : raw.douban_id ? "db_" + raw.douban_id : generateId("film")),
+      id: raw.id || (raw.tmdb_id ? "tmdb_" + raw.tmdb_id : raw.imdb_id ? "imdb_" + raw.imdb_id : raw.douban_id ? "db_" + raw.douban_id : generateId("film")),
+      media_type: raw.media_type || inferMediaType(raw),
       tmdb_id: raw.tmdb_id ? Number(raw.tmdb_id) : null,
       imdb_id: String(raw.imdb_id || "").trim(),
       douban_id: String(raw.douban_id || "").trim(),
       douban_url: String(raw.douban_url || "").trim(),
+      letterboxd_url: String(raw.letterboxd_url || "").trim(),
       title_zh: String(raw.title_zh || raw.title_en || "").trim(),
       title_en: String(raw.title_en || "").trim(),
       director: String(raw.director || "").trim(),
@@ -296,6 +298,21 @@
       overview: String(raw.overview || "").trim(),
       user_modified_fields: Array.isArray(raw.user_modified_fields) ? raw.user_modified_fields.slice() : []
     };
+  }
+
+  function inferMediaType(raw) {
+    const title = String((raw.title_zh || "") + " " + (raw.title_en || "")).toLowerCase();
+    const genres = Array.isArray(raw.genres) ? raw.genres.join(" ") : String(raw.genres || "");
+    if (/第[一二三四五六七八九十\d]+季|season\s*\d+|series\s*\d+|s\d{1,2}\b|miniseries|tv\s*series|tv\s*mini/i.test(title)) {
+      return "tv";
+    }
+    if (/短片|\bshort\b/i.test(genres) || (raw.runtime && Number(raw.runtime) > 0 && Number(raw.runtime) <= 40 && !/tv/.test(title))) {
+      return "short";
+    }
+    if (/动画|anime|animation/i.test(genres)) {
+      return "anime";
+    }
+    return "movie";
   }
 
   // RFC-4180 compliant CSV parser (handles quoted commas, escaped quotes, newlines inside quotes)
@@ -424,11 +441,13 @@
     return { year: year, countries: countries, director: directors.slice(0, 3).join(", "), runtime: runtime, genres: genres };
   }
 
-  function parseCSVToFilms(csvText) {
+  function parseCSVToFilms(csvText, hintSource) {
     const rawRows = parseCSVText(csvText);
     if (!rawRows.length) return [];
     const sample = rawRows[0];
     const isDoubanFormat = ("片名" in sample && ("影片信息" in sample || "豆瓣条目ID" in sample));
+    const isImdbFormat = ("Const" in sample && ("Title" in sample || "IMDb Rating" in sample));
+    const isLetterboxdFormat = ("Letterboxd URI" in sample || ("Name" in sample && "Year" in sample && ("Watched Date" in sample || "Rating" in sample || "Date" in sample)));
 
     return rawRows.map(function (row) {
       if (isDoubanFormat) {
@@ -454,13 +473,68 @@
           poster_url: (row["封面链接"] || "").trim()
         });
       }
+
+      // IMDb official CSV export (ratings.csv / watchlist.csv / lists)
+      if (isImdbFormat) {
+        const imdbId = (row["Const"] || "").trim();
+        const myRatingRaw = (row["Your Rating"] || "").trim();
+        const titleType = (row["Title Type"] || "").toLowerCase();
+        let mediaType = "movie";
+        if (titleType.indexOf("tv") !== -1 || titleType.indexOf("series") !== -1 || titleType.indexOf("episode") !== -1) mediaType = "tv";
+        else if (titleType.indexOf("short") !== -1) mediaType = "short";
+        const isWatchlistFile = hintSource === "imdb_watchlist" || (!myRatingRaw && !row["Date Rated"]);
+        return normalizeFilm({
+          id: imdbId ? "imdb_" + imdbId : generateId("imdb"),
+          imdb_id: imdbId,
+          media_type: mediaType,
+          title_zh: (row["Title"] || row["Original Title"] || "").trim(),
+          title_en: (row["Original Title"] || row["Title"] || "").trim(),
+          director: (row["Directors"] || "").trim(),
+          year: row["Year"],
+          runtime: row["Runtime (mins)"],
+          genres: (row["Genres"] || "").split(",").map(function (g) { return g.trim(); }).filter(Boolean),
+          status: isWatchlistFile ? "watchlist" : "watched",
+          watch_date: (row["Date Rated"] || row["Created"] || "").trim().slice(0, 10),
+          my_rating: myRatingRaw || null,
+          tmdb_rating: row["IMDb Rating"] || null
+        });
+      }
+
+      // Letterboxd official CSV export (diary.csv / watched.csv / ratings.csv / watchlist.csv / reviews.csv)
+      if (isLetterboxdFormat) {
+        const lbRatingRaw = parseFloat(row["Rating"]);
+        // Letterboxd uses 0.5–5 stars -> convert cleanly to 0–10 scale
+        const scaledRating = Number.isFinite(lbRatingRaw) ? Math.min(10, Math.round(lbRatingRaw * 2 * 10) / 10) : null;
+        const rewatchFlag = String(row["Rewatch"] || "").trim().toLowerCase() === "yes";
+        const isWatchlistFile = hintSource === "letterboxd_watchlist" || (
+          !("Rating" in row) && !("Watched Date" in row) && !("Rewatch" in row) && !("Review" in row)
+          && String(hintSource || "").indexOf("watchlist") !== -1
+        );
+        const lbUri = (row["Letterboxd URI"] || "").trim();
+        return normalizeFilm({
+          id: lbUri ? "lb_" + lbUri.replace(/[^a-zA-Z0-9]/g, "").slice(-16) : generateId("lb"),
+          letterboxd_url: lbUri,
+          title_zh: (row["Name"] || "").trim(),
+          title_en: (row["Name"] || "").trim(),
+          year: row["Year"],
+          status: isWatchlistFile ? "watchlist" : (rewatchFlag ? "rewatch" : "watched"),
+          rewatch_count: rewatchFlag ? 1 : 0,
+          watch_date: (row["Watched Date"] || row["Date"] || "").trim().slice(0, 10),
+          my_rating: scaledRating,
+          tags: (row["Tags"] || "").split(",").map(function (t) { return t.trim(); }).filter(Boolean),
+          review: (row["Review"] || "").trim()
+        });
+      }
+
       // Standard CineVault CSV schema
       return normalizeFilm({
         id: row.id || "",
+        media_type: row.media_type || "",
         tmdb_id: row.tmdb_id,
         imdb_id: row.imdb_id,
         douban_id: row.douban_id,
         douban_url: row.douban_url,
+        letterboxd_url: row.letterboxd_url || "",
         title_zh: row.title_zh || row.title || row["片名"] || "",
         title_en: row.title_en || row.original_title || "",
         director: row.director || row["导演"] || "",

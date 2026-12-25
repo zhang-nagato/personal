@@ -1572,6 +1572,70 @@ body {
 .tmdb-cand img { width: 34px; height: 50px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
 .tmdb-cand-ph { width: 34px; height: 50px; border-radius: 5px; background: #1E232E; display: grid; place-items: center; flex-shrink: 0; }
 
+.source-pill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.source-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(11, 13, 16, 0.65);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.source-pill:hover { color: var(--white); border-color: rgba(255, 255, 255, 0.25); }
+.source-pill.active {
+  background: linear-gradient(135deg, var(--accent-purple), var(--accent-red));
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--white);
+}
+
+.source-mini-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  background: rgba(106, 44, 145, 0.35);
+  color: #E9D5FF;
+  margin-right: 4px;
+}
+.source-mini-tag.tv { background: rgba(251, 109, 58, 0.25); color: #FDBA74; }
+.source-mini-tag.anime { background: rgba(244, 114, 182, 0.25); color: #FBCFE8; }
+
+.import-section-card {
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+}
+.bookmarklet-card {
+  background: linear-gradient(135deg, rgba(106, 44, 145, 0.16), rgba(158, 42, 43, 0.1));
+  border-color: rgba(155, 89, 208, 0.38);
+}
+.import-sec-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.import-sec-title svg { width: 15px; height: 15px; color: var(--accent-purple-bright); }
+.bookmarklet-pill {
+  text-decoration: none;
+  cursor: grab;
+}
+.bookmarklet-pill:active { cursor: grabbing; }
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

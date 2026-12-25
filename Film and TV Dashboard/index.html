@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
   <title>CineVault · 个人观影档案馆与电影数据分析看板</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2" />
+  <link rel="stylesheet" href="css/styles.css?v=3" />
 
   <!-- Core Visualization, Icon & Excel Libraries (with multi-CDN stability) -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
@@ -40,8 +41,8 @@
         </button>
 
         <input type="file" id="import-file-input" accept=".csv,.json" hidden />
-        <button class="btn btn-secondary" id="btn-import-data" title="导入 CSV 或 JSON（支持豆瓣导出格式与智能合并）">
-          <i data-lucide="upload"></i> 导入 CSV/JSON
+        <button class="btn btn-secondary" id="btn-import-data" title="支持 IMDb / Letterboxd / 豆瓣 / 本地 CSV & JSON 一键导入">
+          <i data-lucide="upload"></i> 多平台导入
         </button>
 
         <div class="dropdown-wrap">
@@ -293,14 +294,23 @@
 
       <form id="film-form" style="display:flex;flex-direction:column;min-height:0;flex:1">
         <div class="modal-body">
-          <!-- TMDB Live Autofill Strip -->
+          <!-- Multi-Platform Live Search & Autofill Strip -->
           <div class="tmdb-autofill-box">
-            <div style="font-size:12px;font-weight:600;color:#E9D5FF;display:flex;align-items:center;gap:6px">
-              <i data-lucide="sparkles" style="width:14px;height:14px"></i> TMDB 实时搜索与元数据一键补全
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <div style="font-size:12px;font-weight:600;color:#E9D5FF;display:flex;align-items:center;gap:6px">
+                <i data-lucide="sparkles" style="width:14px;height:14px"></i> 多平台实时搜索与一键补全（电影 / 剧集 / 动画 / 短片）
+              </div>
+              <div class="source-pill-tabs" id="modal-source-tabs">
+                <button type="button" class="source-pill active" data-search-source="tmdb">TMDB 电影+剧集</button>
+                <button type="button" class="source-pill" data-search-source="imdb">IMDb / 剧集</button>
+                <button type="button" class="source-pill" data-search-source="anime">动画/短片 (Bangumi)</button>
+                <button type="button" class="source-pill" data-search-source="letterboxd">Letterboxd</button>
+                <button type="button" class="source-pill" data-search-source="douban">豆瓣</button>
+              </div>
             </div>
             <div class="tmdb-search-row">
-              <input type="text" id="modal-tmdb-query" class="cinema-input" placeholder="输入中文/外文片名或 TMDB ID（例如：镜子、8½、1396）" />
-              <button type="button" class="btn btn-primary" id="btn-modal-tmdb-search"><i data-lucide="search"></i> 从 TMDB 搜索</button>
+              <input type="text" id="modal-tmdb-query" class="cinema-input" placeholder="输入片名/剧名（如 Andor Season 2、安多 第二季、镜子）或粘贴 IMDb/豆瓣/Letterboxd 链接" />
+              <button type="button" class="btn btn-primary" id="btn-modal-tmdb-search"><i data-lucide="search"></i> 搜索补全</button>
             </div>
             <div class="tmdb-results-strip" id="modal-tmdb-results"></div>
           </div>
@@ -308,21 +318,29 @@
           <div class="form-grid">
             <div class="form-group">
               <label for="fm-title-zh">中文片名 *</label>
-              <input type="text" id="fm-title-zh" class="cinema-input" required placeholder="例如：花样年华" />
+              <input type="text" id="fm-title-zh" class="cinema-input" required placeholder="例如：花样年华 / 安多 第二季" />
             </div>
             <div class="form-group">
               <label for="fm-title-en">原名 / 英文片名</label>
-              <input type="text" id="fm-title-en" class="cinema-input" placeholder="In the Mood for Love" />
+              <input type="text" id="fm-title-en" class="cinema-input" placeholder="In the Mood for Love / Andor Season 2" />
             </div>
 
             <div class="form-group">
-              <label for="fm-status">观影状态</label>
-              <select id="fm-status" class="cinema-select">
-                <option value="watched">已看 (Watched)</option>
-                <option value="watching">在看 (Watching)</option>
-                <option value="watchlist">想看 (Watchlist)</option>
-                <option value="rewatch">重刷 (Rewatch)</option>
-              </select>
+              <label for="fm-status">观影状态 / 作品类型</label>
+              <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:8px">
+                <select id="fm-status" class="cinema-select">
+                  <option value="watched">已看 (Watched)</option>
+                  <option value="watching">在看 (Watching)</option>
+                  <option value="watchlist">想看 (Watchlist)</option>
+                  <option value="rewatch">重刷 (Rewatch)</option>
+                </select>
+                <select id="fm-media-type" class="cinema-select" title="作品类型">
+                  <option value="movie">电影</option>
+                  <option value="tv">剧集 / 分季</option>
+                  <option value="anime">动画</option>
+                  <option value="short">短片</option>
+                </select>
+              </div>
             </div>
             <div class="form-group">
               <label for="fm-watch-date">观影日期</label>
@@ -442,6 +460,11 @@
             <label for="set-tmdb-key">TMDB API Key (v3 备用)</label>
             <input type="password" id="set-tmdb-key" class="cinema-input tabular-nums" placeholder="<YOUR_TMDB_API_KEY>" />
           </div>
+          <div class="form-group">
+            <label for="set-omdb-key">OMDb API Key（可选，增强 IMDb 剧集/短片/评分抓取）</label>
+            <input type="password" id="set-omdb-key" class="cinema-input tabular-nums" placeholder="可选：在 omdbapi.com 免费申请 Key" />
+            <small>不填也可免费使用 TMDB 电影+剧集、TVMaze（剧集分季）、Jikan（动画/短片）与 Wikidata 跨站解析。</small>
+          </div>
           <div class="toggle-row">
             <div>
               <div style="font-size:13px;font-weight:500;color:#fff">自动补全当前可见页海报与摄影师</div>
@@ -533,6 +556,124 @@
     </div>
   </div>
 
+  <!-- ======================== Multi-Platform Import Hub Modal ======================== -->
+  <div class="modal-overlay" id="import-hub-overlay">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2><i data-lucide="download-cloud"></i> 多平台一键导入中心（IMDb / Letterboxd / 豆瓣 / 剧集与动画）</h2>
+        <button class="btn-icon" id="close-import-hub"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-tabs" id="import-hub-tabs">
+          <button class="seg-btn active" data-import-tab="imdb">IMDb / 剧集</button>
+          <button class="seg-btn" data-import-tab="letterboxd">Letterboxd</button>
+          <button class="seg-btn" data-import-tab="douban">豆瓣 Douban</button>
+          <button class="seg-btn" data-import-tab="local">通用 CSV / JSON</button>
+        </div>
+
+        <!-- Tab 1: IMDb -->
+        <div class="settings-pane active" id="import-pane-imdb">
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="link"></i> 单部导入：粘贴 IMDb 链接 / tt 编号 / 剧集片名</div>
+            <p class="muted-desc">自动联合检索 TMDB（电影+剧集/分季）、TVMaze（剧集与单季如 <code>Andor Season 2</code>）、OMDb（如已配置）与 Wikidata，解决剧集/短片/动画查不到的问题。</p>
+            <div class="tmdb-search-row" style="margin-top:8px">
+              <input type="text" id="imp-imdb-query" class="cinema-input" placeholder="例如：https://www.imdb.com/title/tt9253284/ 或 tt9253284 或 Andor Season 2" />
+              <button type="button" class="btn btn-primary" id="btn-imp-imdb-fetch"><i data-lucide="search"></i> 一键识别</button>
+            </div>
+            <div class="tmdb-results-strip" id="imp-imdb-results" style="margin-top:8px"></div>
+          </div>
+
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="file-spreadsheet"></i> 批量导入：IMDb 官方导出 CSV（ratings.csv / watchlist.csv）</div>
+            <p class="muted-desc">在 IMDb 个人页导出 <code>ratings.csv</code> 或 <code>watchlist.csv</code> 后直接上传，自动识别电影/剧集/短片类型、IMDb 评分与个人评分并智能合并。</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <input type="file" id="imp-imdb-csv-input" accept=".csv" hidden />
+              <button type="button" class="btn btn-secondary" id="btn-imp-imdb-csv"><i data-lucide="upload"></i> 导入 IMDb 评分 CSV</button>
+              <input type="file" id="imp-imdb-wl-input" accept=".csv" hidden />
+              <button type="button" class="btn btn-secondary" id="btn-imp-imdb-wl"><i data-lucide="bookmark-plus"></i> 导入 IMDb 想看 CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Letterboxd -->
+        <div class="settings-pane" id="import-pane-letterboxd">
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="link"></i> 单部导入：粘贴 Letterboxd 影片链接</div>
+            <p class="muted-desc">例如 <code>https://letterboxd.com/film/in-the-mood-for-love/</code>，自动通过 Wikidata + TMDB 拉取完整元数据并保留 Letterboxd 直达链接。</p>
+            <div class="tmdb-search-row" style="margin-top:8px">
+              <input type="text" id="imp-lb-url" class="cinema-input" placeholder="https://letterboxd.com/film/..." />
+              <button type="button" class="btn btn-primary" id="btn-imp-lb-fetch"><i data-lucide="search"></i> 一键识别</button>
+            </div>
+            <div class="tmdb-results-strip" id="imp-lb-results" style="margin-top:8px"></div>
+          </div>
+
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="rss"></i> 用户名一键导入：拉取 Letterboxd 近期公开日记 (RSS)</div>
+            <p class="muted-desc">输入你的 Letterboxd 用户名，自动拉取最近 50 条观影日记（含 0.5–5★ 自动换算 10 分制、重刷标记、TMDB ID 与海报）。</p>
+            <div class="tmdb-search-row" style="margin-top:8px">
+              <input type="text" id="imp-lb-user" class="cinema-input" placeholder="例如：your_letterboxd_username" />
+              <button type="button" class="btn btn-primary" id="btn-imp-lb-rss"><i data-lucide="download"></i> 拉取近期日记</button>
+            </div>
+          </div>
+
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="file-spreadsheet"></i> 批量导入：Letterboxd 官方导出 CSV</div>
+            <p class="muted-desc">在 Letterboxd → Settings → Data → Export Your Data 下载解压后，直接导入 <code>diary.csv</code>、<code>watched.csv</code>、<code>ratings.csv</code>、<code>reviews.csv</code> 或 <code>watchlist.csv</code>。</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <input type="file" id="imp-lb-csv-input" accept=".csv" hidden />
+              <button type="button" class="btn btn-secondary" id="btn-imp-lb-csv"><i data-lucide="upload"></i> 导入 Letterboxd 已看/日记 CSV</button>
+              <input type="file" id="imp-lb-wl-input" accept=".csv" hidden />
+              <button type="button" class="btn btn-secondary" id="btn-imp-lb-wl"><i data-lucide="bookmark-plus"></i> 导入 Letterboxd 想看 CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Douban -->
+        <div class="settings-pane" id="import-pane-douban">
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="link"></i> 单部导入：粘贴豆瓣链接 / 条目 ID / 采集 JSON</div>
+            <p class="muted-desc">粘贴 <code>https://movie.douban.com/subject/35914829/</code>、条目 ID 或下方一键采集书签复制的 JSON，自动补全影片或剧集信息。</p>
+            <div class="tmdb-search-row" style="margin-top:8px">
+              <input type="text" id="imp-db-query" class="cinema-input" placeholder="粘贴豆瓣链接、条目 ID 或采集 JSON..." />
+              <button type="button" class="btn btn-primary" id="btn-imp-db-fetch"><i data-lucide="search"></i> 一键识别</button>
+            </div>
+            <div class="tmdb-results-strip" id="imp-db-results" style="margin-top:8px"></div>
+          </div>
+
+          <div class="import-section-card bookmarklet-card">
+            <div class="import-sec-title"><i data-lucide="bookmark"></i> 零跨域终极方案：豆瓣 / IMDb / Letterboxd 浏览器「一键采集书签」</div>
+            <p class="muted-desc">由于豆瓣网页限制跨域抓取，将下方紫色按钮<strong>拖拽到浏览器书签栏</strong>。此后在任意豆瓣、IMDb 或 Letterboxd 电影/剧集/短片/动画详情页点击该书签，即可 1 秒无损抓取全部字段并自动带回本看板入库！</p>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+              <a id="cinevault-bookmarklet-link" class="btn btn-primary bookmarklet-pill" href="#" title="拖拽我到浏览器书签栏！">📥 采集到 CineVault</a>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-bookmarklet"><i data-lucide="copy"></i> 复制书签代码</button>
+            </div>
+          </div>
+
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="file-spreadsheet"></i> 批量导入：豆瓣导出 CSV（film_archive.csv / 豆伴）</div>
+            <p class="muted-desc">自动解析豆瓣「影片信息」中的上映年份、国家 ISO2、导演、片长、类型与短评，严格保留已手改字段不覆盖。</p>
+            <div style="margin-top:10px">
+              <input type="file" id="imp-db-csv-input" accept=".csv" hidden />
+              <button type="button" class="btn btn-secondary" id="btn-imp-db-csv"><i data-lucide="upload"></i> 导入豆瓣 CSV 文件</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Generic Local CSV / JSON -->
+        <div class="settings-pane" id="import-pane-local">
+          <div class="import-section-card">
+            <div class="import-sec-title"><i data-lucide="file-up"></i> 通用 CSV / JSON 智能合并导入</div>
+            <p class="muted-desc">自动识别 CineVault 标准 JSON/CSV、豆瓣导出 CSV、IMDb CSV 与 Letterboxd CSV。合并时按 <code>tmdb_id</code> / <code>imdb_id</code> / <code>douban_id</code> / <code>片名+年份</code> 去重匹配，绝不覆盖您已填写的评分、影评、标签与流派。</p>
+            <div style="margin-top:12px">
+              <button type="button" class="btn btn-primary" id="btn-imp-generic-file"><i data-lucide="folder-open"></i> 选择本地 CSV 或 JSON 文件</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Batch Enrich Progress -->
   <div class="enrich-floating-bar" id="enrich-floating-bar">
     <div class="enrich-top">
@@ -546,17 +687,18 @@
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
   <!-- Preload Data & Local Secrets (classic scripts -> works over HTTP, GitHub Pages, AND file://) -->
-  <script src="data/seed-bundle.js?v=2"></script>
-  <script src="js/local-secrets.js?v=2" onerror="window.__LOCAL_SECRETS__=window.__LOCAL_SECRETS__||{}"></script>
+  <script src="data/seed-bundle.js?v=3"></script>
+  <script src="js/local-secrets.js?v=3" onerror="window.__LOCAL_SECRETS__=window.__LOCAL_SECRETS__||{}"></script>
 
   <!-- Application Modules -->
-  <script src="js/schema.js?v=2"></script>
-  <script src="js/storage.js?v=2"></script>
-  <script src="js/tmdb.js?v=2"></script>
-  <script src="js/github-sync.js?v=2"></script>
-  <script src="js/analytics.js?v=2"></script>
-  <script src="js/watchlist.js?v=2"></script>
-  <script src="js/japanese-hub.js?v=2"></script>
-  <script src="js/app.js?v=2"></script>
+  <script src="js/schema.js?v=3"></script>
+  <script src="js/storage.js?v=3"></script>
+  <script src="js/tmdb.js?v=3"></script>
+  <script src="js/importers.js?v=4"></script>
+  <script src="js/github-sync.js?v=3"></script>
+  <script src="js/analytics.js?v=3"></script>
+  <script src="js/watchlist.js?v=3"></script>
+  <script src="js/japanese-hub.js?v=3"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>

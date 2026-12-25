@@ -279,20 +279,38 @@
     const chart = getChart("chart-world-map");
     if (!chart) return;
 
-    const maxCount = sortedCountries.length ? sortedCountries[0].count : 10;
+    // 5-tier custom color scale requested by user:
+    // 1–10: yellow, 11–50: pink, 50–100 (51–100): orange-red, 101–300: red, 301+: deep purple
+    function getCountryTierColor(count) {
+      if (!count || count <= 0) return "#1B202A";
+      if (count <= 10) return "#FACC15";   // 黄色
+      if (count <= 50) return "#F472B6";   // 粉红色
+      if (count <= 100) return "#FB6D3A";  // 橘红色
+      if (count <= 300) return "#E11D48";  // 红色
+      return "#6B21A8";                    // 深紫色
+    }
+
     const mapData = sortedCountries.map(function (c) {
       return { name: c.iso, value: c.count, stat: c };
     });
 
-    // Micro-territories (HK, SG, MO, LU, MT) as glowing scatter nodes so they are always clickable
+    // Micro-territories (HK, SG, MO, LU, MT) as glowing scatter nodes colored by the exact same 5 tiers
     const microPins = [];
     sortedCountries.forEach(function (c) {
       const meta = global.CineSchema.COUNTRY_META[c.iso];
       if (meta && meta.coord) {
+        const pinColor = getCountryTierColor(c.count);
         microPins.push({
           name: c.iso,
           value: [meta.coord[0], meta.coord[1], c.count],
-          stat: c
+          stat: c,
+          itemStyle: {
+            color: pinColor,
+            borderColor: "#FFFFFF",
+            borderWidth: 1.2,
+            shadowBlur: 12,
+            shadowColor: pinColor
+          }
         });
       }
     });
@@ -343,20 +361,16 @@
         type: "piecewise",
         left: 14,
         bottom: 12,
-        itemWidth: 12,
-        itemHeight: 8,
-        itemGap: 6,
-        textStyle: { color: "#94A3B8", fontSize: 11 },
-        pieces: maxCount >= 20 ? [
-          { min: Math.max(50, Math.round(maxCount * 0.45)), label: Math.max(50, Math.round(maxCount * 0.45)) + "+ 部", color: "#E8ECEF" },
-          { min: 20, max: Math.max(49, Math.round(maxCount * 0.45) - 1), label: "20–49 部", color: "#9E2A2B" },
-          { min: 8, max: 19, label: "8–19 部", color: "#7E2E7A" },
-          { min: 3, max: 7, label: "3–7 部", color: "#6A2C91" },
-          { min: 1, max: 2, label: "1–2 部", color: "#36204A" }
-        ] : [
-          { min: Math.max(4, maxCount), label: Math.max(4, maxCount) + "+ 部", color: "#E8ECEF" },
-          { min: 2, max: Math.max(3, maxCount - 1), label: "2–3 部", color: "#9E2A2B" },
-          { min: 1, max: 1, label: "1 部", color: "#6A2C91" }
+        itemWidth: 14,
+        itemHeight: 10,
+        itemGap: 8,
+        textStyle: { color: "#CBD5E1", fontSize: 11.5 },
+        pieces: [
+          { min: 301, label: "301 部及以上", color: "#6B21A8" },
+          { min: 101, max: 300, label: "101–300 部", color: "#E11D48" },
+          { min: 51, max: 100, label: "50–100 部", color: "#FB6D3A" },
+          { min: 11, max: 50, label: "11–50 部", color: "#F472B6" },
+          { min: 1, max: 10, label: "1–10 部", color: "#FACC15" }
         ],
         outOfRange: { color: "#1B202A" }
       },
@@ -368,15 +382,15 @@
         scaleLimit: { min: 1, max: 6 },
         itemStyle: {
           areaColor: "#1B202A",
-          borderColor: "rgba(255,255,255,0.09)",
-          borderWidth: 0.7
+          borderColor: "rgba(255,255,255,0.12)",
+          borderWidth: 0.75
         },
         emphasis: {
           label: { show: false },
           itemStyle: {
-            areaColor: "#B83B3D",
-            borderColor: "#E8ECEF",
-            borderWidth: 1.2
+            areaColor: "#A855F7",
+            borderColor: "#FFFFFF",
+            borderWidth: 1.4
           }
         }
       },
@@ -396,18 +410,13 @@
             const cnt = val[2] || 1;
             return Math.min(18, Math.max(8, 7 + Math.sqrt(cnt) * 1.4));
           },
-          itemStyle: {
-            color: "#D94652",
-            shadowBlur: 10,
-            shadowColor: "rgba(158,42,43,0.7)"
-          },
           label: {
             show: true,
             formatter: function (p) { return global.CineSchema.getCountryLabel(p.name).replace("中国", ""); },
             position: "right",
             color: "#E8ECEF",
-            fontSize: 10,
-            distance: 4
+            fontSize: 10.5,
+            distance: 5
           },
           data: microPins
         }

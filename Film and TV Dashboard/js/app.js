@@ -36,6 +36,8 @@
     },
     activeFilmId: null,
     editingFilmId: null,
+    modalSearchSource: "tmdb", // tmdb | imdb | anime | letterboxd | douban
+    modalDraftExtra: {},       // preserves letterboxd_url / douban_id / douban_url / overview from multi-source autofill
     tmdbModalResults: [],
     hydratingIds: new Set(),
     batchAbort: false,
@@ -656,10 +658,11 @@
 
     const qEnc = encodeURIComponent(f.title_en || f.title_zh);
     const zhEnc = encodeURIComponent(f.title_zh || f.title_en);
-    const lbUrl = "https://letterboxd.com/search/" + qEnc + "/";
+    const lbUrl = f.letterboxd_url || ("https://letterboxd.com/search/" + qEnc + "/");
     const imdbUrl = f.imdb_id ? ("https://www.imdb.com/title/" + encodeURIComponent(f.imdb_id) + "/") : ("https://www.imdb.com/find/?q=" + qEnc);
     const doubanUrl = f.douban_url || ("https://search.douban.com/movie/subject_search?search_text=" + zhEnc);
-    const tmdbUrl = f.tmdb_id ? ("https://www.themoviedb.org/movie/" + f.tmdb_id) : ("https://www.themoviedb.org/search?query=" + zhEnc);
+    const tmdbPath = f.media_type === "tv" ? "tv" : "movie";
+    const tmdbUrl = f.tmdb_id ? ("https://www.themoviedb.org/" + tmdbPath + "/" + f.tmdb_id) : ("https://www.themoviedb.org/search?query=" + zhEnc);
 
     drawer.innerHTML = ''
       + '<div class="movie-hero"' + heroBg + '>'
@@ -789,9 +792,10 @@
   }
 
   // ==================== Add / Edit Film Modal ====================
-  function openFilmModal(filmId) {
+  function openFilmModal(filmId, prefillData) {
     appState.editingFilmId = filmId || null;
     appState.tmdbModalResults = [];
+    appState.modalDraftExtra = {};
     const modal = document.getElementById("film-modal-overlay");
     const titleEl = document.getElementById("film-modal-title");
     const resStrip = document.getElementById("modal-tmdb-results");
@@ -799,17 +803,30 @@
     if (resStrip) resStrip.innerHTML = "";
     if (searchInp) searchInp.value = "";
 
-    const f = filmId ? appState.films.find(function (x) { return x.id === filmId; }) : null;
+    const f = filmId
+      ? appState.films.find(function (x) { return x.id === filmId; })
+      : (prefillData ? global.CineSchema.normalizeFilm(prefillData) : null);
+
+    if (prefillData && !filmId) {
+      appState.modalDraftExtra = {
+        douban_id: f.douban_id || "",
+        douban_url: f.douban_url || "",
+        letterboxd_url: f.letterboxd_url || "",
+        overview: f.overview || ""
+      };
+    }
+
     if (titleEl) {
-      titleEl.innerHTML = f
+      titleEl.innerHTML = filmId && f
         ? '<i data-lucide="edit-3"></i> 编辑影片 · 《' + escapeHtml(f.title_zh || f.title_en) + '》'
-        : '<i data-lucide="plus-circle"></i> 添加新影片（支持 TMDB 一键补全）';
+        : '<i data-lucide="plus-circle"></i> 添加新影片（支持 TMDB / IMDb / 剧集 / 动画 / 豆瓣 / Letterboxd）';
     }
 
     setVal("fm-title-zh", f ? f.title_zh : "");
     setVal("fm-title-en", f ? f.title_en : "");
     setVal("fm-status", f ? f.status : "watched");
-    setVal("fm-watch-date", f ? f.watch_date : new Date().toISOString().slice(0, 10));
+    setVal("fm-media-type", f ? (f.media_type || "movie") : "movie");
+    setVal("fm-watch-date", f ? (f.watch_date || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10));
     setVal("fm-my-rating", f && f.my_rating !== null ? f.my_rating : "");
     setVal("fm-my-rating-range", f && f.my_rating !== null ? f.my_rating : 8);
     setVal("fm-tmdb-rating", f && f.tmdb_rating !== null ? f.tmdb_rating : "");
@@ -833,6 +850,38 @@
     if (global.lucide) global.lucide.createIcons();
   }
 
+  function applyAutofillToModal(d) {
+    if (!d) return;
+    if (d.title_zh) setVal("fm-title-zh", d.title_zh);
+    if (d.title_en) setVal("fm-title-en", d.title_en);
+    if (d.media_type) setVal("fm-media-type", d.media_type);
+    if (d.director) setVal("fm-director", d.director);
+    if (d.cinematographer) setVal("fm-cinematographer", d.cinematographer);
+    if (d.year) setVal("fm-year", d.year);
+    if (d.runtime) setVal("fm-runtime", d.runtime);
+    if (d.countries && d.countries.length) setVal("fm-countries", d.countries.join(", "));
+    if (d.genres && d.genres.length) setVal("fm-genres", d.genres.join(", "));
+    if (d.movement) setVal("fm-movement", d.movement);
+    if (d.tags && d.tags.length && !getVal("fm-tags")) setVal("fm-tags", d.tags.join(", "));
+    if (d.tmdb_rating !== null && d.tmdb_rating !== undefined) setVal("fm-tmdb-rating", d.tmdb_rating);
+    if (d.tmdb_id) setVal("fm-tmdb-id", d.tmdb_id);
+    if (d.imdb_id) setVal("fm-imdb-id", d.imdb_id);
+    if (d.poster_url) setVal("fm-poster-url", d.poster_url);
+    if (d.backdrop_url) setVal("fm-backdrop-url", d.backdrop_url);
+    if (d.douban_id) appState.modalDraftExtra.douban_id = d.douban_id;
+    if (d.douban_url) appState.modalDraftExtra.douban_url = d.douban_url;
+    if (d.letterboxd_url) appState.modalDraftExtra.letterboxd_url = d.letterboxd_url;
+    if (d.overview) appState.modalDraftExtra.overview = d.overview;
+  }
+
+  function renderSourceBadge(item) {
+    const mt = item.media_type === "tv" ? "TV" : (item.media_type === "anime" ? "ANIME" : (item.media_type === "short" ? "SHORT" : "FILM"));
+    const cls = item.media_type === "tv" ? " tv" : (item.media_type === "anime" ? " anime" : "");
+    const srcMap = { tmdb: "TMDB", imdb: "IMDb", omdb: "OMDb", tvmaze: "TVMaze", jikan: "MAL", anilist: "AniList", bangumi: "Bangumi", letterboxd: "LB", douban: "豆瓣", wikidata: "Wiki" };
+    const srcLbl = srcMap[item.source] || "";
+    return '<span class="source-mini-tag' + cls + '">' + mt + (srcLbl ? " · " + srcLbl : "") + '</span> ';
+  }
+
   function closeFilmModal() {
     document.getElementById("film-modal-overlay").classList.remove("open");
     appState.editingFilmId = null;
@@ -847,60 +896,85 @@
     return el ? el.value.trim() : "";
   }
 
-  async function runModalTMDBSearch() {
-    const q = getVal("modal-tmdb-query") || getVal("fm-title-zh");
-    const strip = document.getElementById("modal-tmdb-results");
+  async function runMultiSourceSearch(source, query, targetStripId, onPick) {
+    const q = String(query || "").trim();
+    const strip = document.getElementById(targetStripId);
     if (!q) {
-      showToast("请输入中文/英文片名或 TMDB ID", "info");
+      showToast("请输入片名/剧名，或粘贴 IMDb / Letterboxd / 豆瓣链接", "info");
       return;
     }
-    if (strip) strip.innerHTML = '<div class="muted-desc">正在检索 TMDB...</div>';
+
+    // Auto-detect pasted URLs even if user is on another tab!
+    let effectiveSource = source;
+    if (/imdb\.com\/title\/tt\d+|^tt\d{6,10}$/i.test(q)) effectiveSource = "imdb";
+    else if (/letterboxd\.com\/film\//i.test(q)) effectiveSource = "letterboxd";
+    else if (/movie\.douban\.com\/subject\/\d+/i.test(q) || (q.startsWith("{") && q.endsWith("}"))) effectiveSource = "douban";
+
+    if (strip) strip.innerHTML = '<div class="muted-desc">正在从多平台检索中...</div>';
     try {
-      const results = await global.CineTMDB.searchMovies(q, null, appState.settings);
-      appState.tmdbModalResults = results;
+      let results = [];
+      if (effectiveSource === "imdb") {
+        results = await global.CineImporters.searchImdbSource(q, appState.settings);
+      } else if (effectiveSource === "anime") {
+        results = await global.CineImporters.searchAnimeJikan(q);
+      } else if (effectiveSource === "letterboxd") {
+        results = await global.CineImporters.searchLetterboxdSource(q, appState.settings);
+      } else if (effectiveSource === "douban") {
+        results = await global.CineImporters.searchDoubanSource(q, appState.settings);
+      } else {
+        // Default TMDB Multi (Movies + TV + Seasons), with auto-fallback to TVMaze + Jikan if TMDB returns empty!
+        results = await global.CineTMDB.searchMovies(q, null, appState.settings);
+        if (!results.length) {
+          const [tvRes, aniRes] = await Promise.all([
+            global.CineImporters.searchTVMaze(q),
+            global.CineImporters.searchAnimeJikan(q)
+          ]);
+          results = tvRes.concat(aniRes);
+        }
+      }
+
       if (!results.length) {
-        strip.innerHTML = '<div class="muted-desc">未找到匹配影片，请尝试外文片名或直接输入 TMDB ID。</div>';
+        if (strip) strip.innerHTML = '<div class="muted-desc">未找到匹配结果，可切换上方来源（如 IMDb/剧集 或 动画/短片 MAL），或粘贴链接/使用豆瓣采集书签。</div>';
         return;
       }
-      strip.innerHTML = results.map(function (r, idx) {
-        return '<button type="button" class="tmdb-cand" data-cand-idx="' + idx + '">'
-          + (r.poster_url ? '<img src="' + escapeHtml(r.poster_url) + '" alt="" />' : '<div class="tmdb-cand-ph">🎬</div>')
-          + '<div style="min-width:0">'
-          +   '<div style="font-size:12.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(r.title_zh) + '</div>'
-          +   '<div style="font-size:11px;color:#9CA3AF" class="tabular-nums">' + (r.year || "—") + (r.tmdb_rating ? ' · ★ ' + r.tmdb_rating.toFixed(1) : '') + '</div>'
-          + '</div>'
-          + '</button>';
-      }).join("");
 
-      strip.querySelectorAll("[data-cand-idx]").forEach(function (btn) {
-        btn.addEventListener("click", async function () {
-          const cand = appState.tmdbModalResults[parseInt(btn.getAttribute("data-cand-idx"), 10)];
-          if (!cand) return;
-          btn.style.opacity = "0.5";
-          try {
-            const d = await global.CineTMDB.getMovieDetails(cand.tmdb_id, appState.settings);
-            setVal("fm-title-zh", d.title_zh);
-            setVal("fm-title-en", d.title_en);
-            setVal("fm-director", d.director);
-            setVal("fm-cinematographer", d.cinematographer);
-            setVal("fm-year", d.year);
-            setVal("fm-runtime", d.runtime);
-            setVal("fm-countries", (d.countries || []).join(", "));
-            setVal("fm-genres", (d.genres || []).join(", "));
-            setVal("fm-tmdb-rating", d.tmdb_rating);
-            setVal("fm-tmdb-id", d.tmdb_id);
-            setVal("fm-imdb-id", d.imdb_id);
-            setVal("fm-poster-url", d.poster_url);
-            setVal("fm-backdrop-url", d.backdrop_url);
-            strip.innerHTML = '<div class="status-banner success">已一键填入《' + escapeHtml(d.title_zh) + '》完整元数据（含导演、摄影师、剧照与 IMDb ID），您可继续手动微调任意字段。</div>';
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+      if (strip) {
+        strip.innerHTML = results.map(function (r, idx) {
+          return '<button type="button" class="tmdb-cand" data-cand-idx="' + idx + '">'
+            + (r.poster_url ? '<img src="' + escapeHtml(r.poster_url) + '" alt="" />' : '<div class="tmdb-cand-ph">🎬</div>')
+            + '<div style="min-width:0">'
+            +   '<div style="font-size:12.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escapeHtml(r.title_zh || r.title_en) + '</div>'
+            +   '<div style="font-size:11px;color:#9CA3AF" class="tabular-nums">' + renderSourceBadge(r) + (r.year || "—") + (r.tmdb_rating ? ' · ★ ' + Number(r.tmdb_rating).toFixed(1) : '') + '</div>'
+            + '</div>'
+            + '</button>';
+        }).join("");
+
+        strip.querySelectorAll("[data-cand-idx]").forEach(function (btn) {
+          btn.addEventListener("click", async function () {
+            const cand = results[parseInt(btn.getAttribute("data-cand-idx"), 10)];
+            if (!cand) return;
+            btn.style.opacity = "0.5";
+            try {
+              const d = await global.CineImporters.resolveCandidateDetails(cand, appState.settings);
+              onPick(d, strip);
+            } catch (err) {
+              btn.style.opacity = "1";
+              showToast(err.message, "error");
+            }
+          });
         });
-      });
+      }
     } catch (err) {
       if (strip) strip.innerHTML = '<div class="status-banner error">' + escapeHtml(err.message) + '</div>';
     }
+  }
+
+  async function runModalTMDBSearch() {
+    const q = getVal("modal-tmdb-query") || getVal("fm-title-zh");
+    await runMultiSourceSearch(appState.modalSearchSource, q, "modal-tmdb-results", function (d, strip) {
+      applyAutofillToModal(d);
+      strip.innerHTML = '<div class="status-banner success">已一键填入《' + escapeHtml(d.title_zh || d.title_en) + '》完整元数据（含类型、剧集季数、海报、评分与外部 ID），您可继续手动微调任意字段。</div>';
+    });
   }
 
   async function saveFilmForm(e) {
@@ -918,9 +992,11 @@
 
     const payload = global.CineSchema.normalizeFilm({
       id: existing ? existing.id : undefined,
-      douban_id: existing ? existing.douban_id : "",
-      douban_url: existing ? existing.douban_url : "",
-      overview: existing ? existing.overview : "",
+      media_type: getVal("fm-media-type") || (existing ? existing.media_type : "movie"),
+      douban_id: (existing && existing.douban_id) || appState.modalDraftExtra.douban_id || "",
+      douban_url: (existing && existing.douban_url) || appState.modalDraftExtra.douban_url || "",
+      letterboxd_url: (existing && existing.letterboxd_url) || appState.modalDraftExtra.letterboxd_url || "",
+      overview: (existing && existing.overview) || appState.modalDraftExtra.overview || "",
       title_zh: titleZh,
       title_en: titleEn,
       status: getVal("fm-status"),
@@ -969,6 +1045,7 @@
     const s = appState.settings;
     setVal("set-tmdb-token", s.tmdbReadAccessToken || "");
     setVal("set-tmdb-key", s.tmdbApiKey || "");
+    setVal("set-omdb-key", s.omdbApiKey || "");
     const autoHyd = document.getElementById("set-auto-hydrate");
     if (autoHyd) autoHyd.checked = s.autoHydrateVisible !== false;
 
@@ -1022,6 +1099,7 @@
     appState.settings = {
       tmdbReadAccessToken: getVal("set-tmdb-token"),
       tmdbApiKey: getVal("set-tmdb-key"),
+      omdbApiKey: getVal("set-omdb-key"),
       annualGoal: appState.settings.annualGoal || 120,
       autoHydrateVisible: document.getElementById("set-auto-hydrate").checked,
       github: {
@@ -1040,8 +1118,34 @@
     showToast("配置已保存到浏览器 localStorage", "success");
   }
 
-  // ==================== Import / Export CSV & JSON ====================
-  function handleImportFile(file) {
+  // ==================== Multi-Platform Import Hub & CSV/JSON ====================
+  function openImportHubModal(initialTab) {
+    const overlay = document.getElementById("import-hub-overlay");
+    if (!overlay) return;
+    switchImportHubTab(initialTab || "imdb");
+    const bmLink = document.getElementById("cinevault-bookmarklet-link");
+    if (bmLink && global.CineImporters) {
+      bmLink.setAttribute("href", global.CineImporters.buildBookmarkletCode());
+    }
+    overlay.classList.add("open");
+    if (global.lucide) global.lucide.createIcons();
+  }
+
+  function closeImportHubModal() {
+    const overlay = document.getElementById("import-hub-overlay");
+    if (overlay) overlay.classList.remove("open");
+  }
+
+  function switchImportHubTab(tabName) {
+    document.querySelectorAll("[data-import-tab]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-import-tab") === tabName);
+    });
+    document.querySelectorAll("#import-hub-overlay .settings-pane").forEach(function (p) {
+      p.classList.toggle("active", p.id === "import-pane-" + tabName);
+    });
+  }
+
+  function handleImportFile(file, hintSource) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async function (ev) {
@@ -1050,9 +1154,9 @@
         let incoming = [];
         if (file.name.toLowerCase().endsWith(".json")) {
           const parsed = JSON.parse(text);
-          incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.films) ? parsed.films : []);
+          incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.films) ? parsed.films : [parsed]);
         } else {
-          incoming = global.CineSchema.parseCSVToFilms(text);
+          incoming = global.CineSchema.parseCSVToFilms(text, hintSource || file.name.toLowerCase());
         }
         if (!incoming.length) {
           showToast("文件中未识别到有效影片数据", "error");
@@ -1061,6 +1165,7 @@
         const merged = global.CineStorage.mergeFilms(appState.films, incoming);
         appState.films = merged.films;
         await persistFilms("import " + file.name + " (+" + merged.stats.added + ")");
+        closeImportHubModal();
         renderAll();
         showToast(
           "导入完成：新增 " + merged.stats.added + " 部，补全 " + merged.stats.updated + " 部，保护已手动修改字段 " + merged.stats.preserved + " 项",
@@ -1071,6 +1176,20 @@
       }
     };
     reader.readAsText(file, "utf-8");
+  }
+
+  function checkBookmarkletHashImport() {
+    try {
+      const hash = global.location && global.location.hash || "";
+      const m = hash.match(/#import_film=([^&]+)/);
+      if (!m) return;
+      const decoded = JSON.parse(decodeURIComponent(m[1]));
+      if (history && history.replaceState) {
+        history.replaceState(null, "", global.location.pathname + global.location.search);
+      }
+      openFilmModal(null, decoded);
+      showToast("已从外部页面一键采集《" + (decoded.title_zh || decoded.title_en || "新条目") + "》，确认评分后保存即可！", "success");
+    } catch (_) {}
   }
 
   function downloadFile(content, filename, mime) {
@@ -1203,7 +1322,7 @@
           const results = await global.CineTMDB.searchMovies(title, year, appState.settings);
           let newFilm;
           if (results.length) {
-            const detail = await global.CineTMDB.getMovieDetails(results[0].tmdb_id, appState.settings);
+            const detail = await global.CineTMDB.getDetails(results[0].tmdb_id, results[0].media_type, results[0].season_number, appState.settings);
             newFilm = global.CineSchema.normalizeFilm(Object.assign({}, detail, {
               director: detail.director || dirName,
               countries: detail.countries.length ? detail.countries : ["JP"],
@@ -1287,14 +1406,121 @@
       }
     });
 
-    // Import CSV/JSON
+    // Top bar Multi-Platform Import Hub
     const importInp = document.getElementById("import-file-input");
-    document.getElementById("btn-import-data").addEventListener("click", function () { importInp.click(); });
+    document.getElementById("btn-import-data").addEventListener("click", function () { openImportHubModal("imdb"); });
     importInp.addEventListener("change", function () {
       if (importInp.files && importInp.files[0]) {
         handleImportFile(importInp.files[0]);
         importInp.value = "";
       }
+    });
+
+    // Multi-Platform Import Hub modal wiring
+    document.getElementById("close-import-hub").addEventListener("click", closeImportHubModal);
+    document.querySelectorAll("[data-import-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () { switchImportHubTab(btn.getAttribute("data-import-tab")); });
+    });
+    document.getElementById("btn-imp-generic-file").addEventListener("click", function () { importInp.click(); });
+
+    function bindCsvInput(btnId, inpId, hint) {
+      const b = document.getElementById(btnId);
+      const inp = document.getElementById(inpId);
+      if (b && inp) {
+        b.addEventListener("click", function () { inp.click(); });
+        inp.addEventListener("change", function () {
+          if (inp.files && inp.files[0]) {
+            handleImportFile(inp.files[0], hint);
+            inp.value = "";
+          }
+        });
+      }
+    }
+    bindCsvInput("btn-imp-imdb-csv", "imp-imdb-csv-input", "imdb_ratings");
+    bindCsvInput("btn-imp-imdb-wl", "imp-imdb-wl-input", "imdb_watchlist");
+    bindCsvInput("btn-imp-lb-csv", "imp-lb-csv-input", "letterboxd_diary");
+    bindCsvInput("btn-imp-lb-wl", "imp-lb-wl-input", "letterboxd_watchlist");
+    bindCsvInput("btn-imp-db-csv", "imp-db-csv-input", "douban_csv");
+
+    function openPickedFromHub(d) {
+      closeImportHubModal();
+      openFilmModal(null, d);
+      showToast("已识别《" + (d.title_zh || d.title_en) + "》，请确认或补充个人评分后保存！", "success");
+    }
+
+    document.getElementById("btn-imp-imdb-fetch").addEventListener("click", function () {
+      runMultiSourceSearch("imdb", getVal("imp-imdb-query"), "imp-imdb-results", openPickedFromHub);
+    });
+    document.getElementById("imp-imdb-query").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); runMultiSourceSearch("imdb", getVal("imp-imdb-query"), "imp-imdb-results", openPickedFromHub); }
+    });
+
+    document.getElementById("btn-imp-lb-fetch").addEventListener("click", function () {
+      runMultiSourceSearch("letterboxd", getVal("imp-lb-url"), "imp-lb-results", openPickedFromHub);
+    });
+    document.getElementById("imp-lb-url").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); runMultiSourceSearch("letterboxd", getVal("imp-lb-url"), "imp-lb-results", openPickedFromHub); }
+    });
+
+    document.getElementById("btn-imp-lb-rss").addEventListener("click", async function () {
+      const user = getVal("imp-lb-user");
+      if (!user) { showToast("请输入 Letterboxd 用户名", "info"); return; }
+      const btn = document.getElementById("btn-imp-lb-rss");
+      btn.disabled = true;
+      btn.textContent = "拉取中...";
+      try {
+        const incoming = await global.CineImporters.fetchLetterboxdUserRSS(user);
+        if (!incoming.length) throw new Error("未找到公开日记条目。");
+        const merged = global.CineStorage.mergeFilms(appState.films, incoming);
+        appState.films = merged.films;
+        await persistFilms("import Letterboxd RSS @" + user + " (+" + merged.stats.added + ")");
+        closeImportHubModal();
+        renderAll();
+        showToast("已从 Letterboxd @" + user + " 拉取并合并：新增 " + merged.stats.added + " 部，更新 " + merged.stats.updated + " 部！", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="download"></i> 拉取近期日记';
+        if (global.lucide) global.lucide.createIcons();
+      }
+    });
+
+    document.getElementById("btn-imp-db-fetch").addEventListener("click", function () {
+      runMultiSourceSearch("douban", getVal("imp-db-query"), "imp-db-results", openPickedFromHub);
+    });
+    document.getElementById("imp-db-query").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); runMultiSourceSearch("douban", getVal("imp-db-query"), "imp-db-results", openPickedFromHub); }
+    });
+
+    document.getElementById("btn-copy-bookmarklet").addEventListener("click", function () {
+      const code = global.CineImporters.buildBookmarkletCode();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(function () {
+          showToast("已复制书签代码！在浏览器新建书签并将网址替换为刚才复制的内容即可使用。", "success");
+        });
+      } else {
+        prompt("请复制以下书签代码：", code);
+      }
+    });
+
+    // Multi-source search tabs inside Add/Edit Film modal
+    document.querySelectorAll("[data-search-source]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        appState.modalSearchSource = btn.getAttribute("data-search-source");
+        document.querySelectorAll("[data-search-source]").forEach(function (b) {
+          b.classList.toggle("active", b === btn);
+        });
+        const inp = document.getElementById("modal-tmdb-query");
+        const placeholders = {
+          tmdb: "输入电影或剧集名（如 Andor Season 2、安多 第二季、镜子）或 TMDB ID",
+          imdb: "粘贴 IMDb 链接 / tt 编号（如 tt9253284）或输入剧集/影片名（联合 TVMaze + OMDb）",
+          anime: "输入动画/OVA/短片名（如 Clannad、Violet Evergarden、中二病）",
+          letterboxd: "粘贴 Letterboxd 影片链接（letterboxd.com/film/...）或片名",
+          douban: "粘贴豆瓣链接（movie.douban.com/subject/...）、条目 ID 或一键采集 JSON"
+        };
+        if (inp) inp.placeholder = placeholders[appState.modalSearchSource] || placeholders.tmdb;
+      });
     });
 
     // Export Dropdown
@@ -1480,11 +1706,14 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
         closeFilmModal();
+        closeImportHubModal();
         closeSettingsModal();
         closeMovieDrawer();
         global.CineJapaneseHub.closeDrawer();
       }
     });
+
+    window.addEventListener("hashchange", checkBookmarkletHashImport);
   }
 
   async function init() {
@@ -1495,6 +1724,7 @@
 
     bindGlobalEvents();
     renderAll();
+    checkBookmarkletHashImport();
 
     // On startup, if GitHub sync is configured and there are no unsynced local edits,
     // fetch fresh data directly from GitHub Contents API (bypassing GitHub Pages CDN cache).

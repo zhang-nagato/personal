@@ -65,6 +65,7 @@
     return {
       tmdbReadAccessToken: localSec.tmdbReadAccessToken || "",
       tmdbApiKey: localSec.tmdbApiKey || "",
+      omdbApiKey: localSec.omdbApiKey || "",
       annualGoal: 120,
       autoHydrateVisible: true,
       github: detectDefaultGitHubConfig()
@@ -129,6 +130,7 @@
       return {
         tmdbReadAccessToken: parsed.tmdbReadAccessToken || defaults.tmdbReadAccessToken,
         tmdbApiKey: parsed.tmdbApiKey || defaults.tmdbApiKey,
+        omdbApiKey: parsed.omdbApiKey || defaults.omdbApiKey,
         annualGoal: Number(parsed.annualGoal) > 0 ? Number(parsed.annualGoal) : defaults.annualGoal,
         autoHydrateVisible: parsed.autoHydrateVisible !== false,
         github: gh
@@ -281,7 +283,8 @@
   // Smart anti-overwrite merge: match by tmdb_id -> douban_id -> normalized(title)+year
   function getFilmMatchKeys(film) {
     const keys = [];
-    if (film.tmdb_id) keys.push("tmdb:" + film.tmdb_id);
+    if (film.tmdb_id) keys.push("tmdb:" + (film.media_type === "tv" ? "tv:" : "") + film.tmdb_id);
+    if (film.imdb_id) keys.push("imdb:" + film.imdb_id.toLowerCase());
     if (film.douban_id) keys.push("db:" + film.douban_id);
     const yr = film.year || "";
     const zh = global.CineSchema.normalizeNameForMatch(film.title_zh);
