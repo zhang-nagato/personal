@@ -114,6 +114,53 @@
                   });
                 });
 
+              // Ensure Taiwan (TW) is split out as an independent region on the world map
+              const hasTwFeature = features.some(function (f) { return f.properties && f.properties.name === "TW"; });
+              if (!hasTwFeature) {
+                const twPolys = [];
+                const isTaiwanPoly = function (poly) {
+                  const ring = Array.isArray(poly) && Array.isArray(poly[0]) ? poly[0] : null;
+                  if (!ring || !ring.length) return false;
+                  let minLon = 180, maxLon = -180, minLat = 90, maxLat = -90;
+                  for (let k = 0; k < ring.length; k++) {
+                    const lon = ring[k][0], lat = ring[k][1];
+                    if (lon < minLon) minLon = lon;
+                    if (lon > maxLon) maxLon = lon;
+                    if (lat < minLat) minLat = lat;
+                    if (lat > maxLat) maxLat = lat;
+                  }
+                  return minLon >= 119.0 && maxLon <= 123.0 && minLat >= 21.5 && maxLat <= 25.8;
+                };
+
+                features.forEach(function (f) {
+                  if (f.properties && f.properties.name === "CN" && f.geometry && f.geometry.type === "MultiPolygon") {
+                    const keep = [];
+                    f.geometry.coordinates.forEach(function (poly) {
+                      if (isTaiwanPoly(poly)) twPolys.push(poly);
+                      else keep.push(poly);
+                    });
+                    if (twPolys.length) {
+                      f.geometry = { type: "MultiPolygon", coordinates: keep };
+                    }
+                  }
+                });
+
+                const twGeometry = twPolys.length
+                  ? (twPolys.length === 1
+                      ? { type: "Polygon", coordinates: twPolys[0] }
+                      : { type: "MultiPolygon", coordinates: twPolys })
+                  : {
+                      type: "Polygon",
+                      coordinates: [[[121.77, 24.97], [121.66, 24.48], [121.50, 23.95], [121.39, 23.14], [121.00, 22.58], [120.75, 21.95], [120.23, 22.81], [120.11, 23.51], [120.51, 24.21], [121.02, 24.85], [121.56, 25.25], [121.95, 25.00], [121.77, 24.97]]]
+                    };
+
+                features.push({
+                  type: "Feature",
+                  properties: { name: "TW", iso: "TW", origName: "Taiwan" },
+                  geometry: twGeometry
+                });
+              }
+
               global.echarts.registerMap("world_cinevault", {
                 type: "FeatureCollection",
                 features: features
@@ -251,10 +298,15 @@
       statusEl.textContent = "已点亮 " + sortedCountries.length + " 个国家/地区 · 点击地图国家可联动筛选画廊";
     }
 
+    function getMapCountryName(iso) {
+      if (iso === "TW") return "台湾";
+      return global.CineSchema.getCountryLabel(iso);
+    }
+
     // Render interactive quick country chips below map
     if (stripEl) {
       stripEl.innerHTML = sortedCountries.slice(0, 12).map(function (c) {
-        const label = global.CineSchema.getCountryLabel(c.iso);
+        const label = getMapCountryName(c.iso);
         return '<button class="country-pill" data-iso="' + escapeHtml(c.iso) + '">'
           + '<span class="country-pill-code">' + escapeHtml(c.iso) + '</span>'
           + '<span>' + escapeHtml(label) + '</span>'
@@ -294,16 +346,21 @@
       return { name: c.iso, value: c.count, stat: c };
     });
 
-    // Micro-territories (HK, SG, MO, LU, MT) as glowing scatter nodes colored by the exact same 5 tiers
+    // Micro-territories & standalone Taiwan marker colored by the exact same 5 tiers
     const microPins = [];
     sortedCountries.forEach(function (c) {
       const meta = global.CineSchema.COUNTRY_META[c.iso];
-      if (meta && meta.coord) {
+      const coord = c.iso === "TW" ? [120.96, 23.69] : (meta && meta.coord);
+      if (coord) {
         const pinColor = getCountryTierColor(c.count);
         microPins.push({
           name: c.iso,
-          value: [meta.coord[0], meta.coord[1], c.count],
+          value: [coord[0], coord[1], c.count],
           stat: c,
+          label: {
+            position: c.iso === "HK" ? "bottom" : "right",
+            distance: c.iso === "HK" ? 5 : 6
+          },
           itemStyle: {
             color: pinColor,
             borderColor: "#FFFFFF",
@@ -317,7 +374,7 @@
 
     function formatCountryTooltip(iso, stat) {
       const meta = global.CineSchema.COUNTRY_META[iso];
-      const zh = meta ? meta.zh : iso;
+      const zh = iso === "TW" ? "台湾" : (meta ? meta.zh : iso);
       const en = meta ? meta.en : "";
       if (!stat || !stat.count) {
         return '<div class="tt-box"><div class="tt-title">' + escapeHtml(zh) + (en ? ' <span class="tt-sub">' + escapeHtml(en) + '</span>' : '') + '</div><div class="tt-muted">暂无观影记录</div></div>';

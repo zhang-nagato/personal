@@ -174,6 +174,7 @@
 
           <select id="filter-sort" class="cinema-select" aria-label="排序方式">
             <option value="watch_date_desc">观影日期倒序</option>
+            <option value="watch_date_asc">观影日期正序</option>
             <option value="rating_desc">个人评分降序</option>
             <option value="year_desc">上映年份最新</option>
             <option value="year_asc">上映年份最早</option>
@@ -534,6 +535,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-primary" id="btn-batch-enrich-30"><i data-lucide="sparkles"></i> 补全最近 30 部已看</button>
               <button type="button" class="btn btn-secondary" id="btn-batch-enrich-100"><i data-lucide="zap"></i> 补全最近 100 部已看</button>
+              <button type="button" class="btn btn-secondary" id="btn-batch-enrich-all"><i data-lucide="layers"></i> 补全全部观看</button>
             </div>
           </div>
 
@@ -696,9 +698,9 @@
   <script src="js/tmdb.js?v=3"></script>
   <script src="js/importers.js?v=4"></script>
   <script src="js/github-sync.js?v=3"></script>
-  <script src="js/analytics.js?v=3"></script>
+  <script src="js/analytics.js?v=5"></script>
   <script src="js/watchlist.js?v=3"></script>
   <script src="js/japanese-hub.js?v=3"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

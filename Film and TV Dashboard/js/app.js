@@ -353,6 +353,8 @@
 
     list.sort(function (a, b) {
       switch (flt.sort) {
+        case "watch_date_asc":
+          return (a.watch_date || "9999-99-99").localeCompare(b.watch_date || "9999-99-99") || (b.my_rating || 0) - (a.my_rating || 0);
         case "rating_desc":
           return (b.my_rating || -1) - (a.my_rating || -1) || (b.watch_date || "").localeCompare(a.watch_date || "");
         case "year_desc":
@@ -575,12 +577,14 @@
     }
 
     // Prioritize watched films missing poster, tmdb_rating, or cinematographer
-    const candidates = appState.films
+    const allCandidates = appState.films
       .filter(function (f) {
         return global.CineSchema.isWatchedStatus(f.status) && (!f.poster_url || !f.tmdb_rating || !f.cinematographer);
       })
-      .sort(function (a, b) { return (b.watch_date || "").localeCompare(a.watch_date || ""); })
-      .slice(0, limitCount || 30);
+      .sort(function (a, b) { return (b.watch_date || "").localeCompare(a.watch_date || ""); });
+    const candidates = (limitCount === Infinity || limitCount === "all")
+      ? allCandidates
+      : allCandidates.slice(0, limitCount || 30);
 
     if (!candidates.length) {
       showToast("所有已看影片的 TMDB 元数据已完整！", "success");
@@ -1684,6 +1688,18 @@
     document.getElementById("btn-batch-enrich-100").addEventListener("click", function () {
       closeSettingsModal();
       runBatchEnrich(100);
+    });
+    document.getElementById("btn-batch-enrich-all").addEventListener("click", function () {
+      const remaining = appState.films.filter(function (f) {
+        return global.CineSchema.isWatchedStatus(f.status) && (!f.poster_url || !f.tmdb_rating || !f.cinematographer);
+      }).length;
+      if (!remaining) {
+        showToast("所有已看影片的 TMDB 元数据已完整！", "success");
+        return;
+      }
+      if (!confirm("确定批量补全全部 " + remaining + " 部待补全的已看影片吗？（过程中可随时点击左下角「停止」中断，已补全的数据会自动保存）")) return;
+      closeSettingsModal();
+      runBatchEnrich(Infinity);
     });
     document.getElementById("btn-stop-enrich").addEventListener("click", function () {
       appState.batchAbort = true;
